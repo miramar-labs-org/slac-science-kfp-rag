@@ -100,7 +100,7 @@ ssh -L 5000:localhost:5000 <user>@spark-79b7.local
 Use **ML** experiment type (not *GenAI apps & agents*).
 
 Key metrics logged per run:
-- `recall_at_1`, `recall_at_5`, `mrr`, `hit_rate` — retrieval quality
+- `recall_at_1`, `recall_at_5`, `mrr`, `hit_rate`, `ndcg_at_5` — retrieval quality (ranx, doc level)
 - `avg_answer_correctness`, `avg_fact_coverage` — generation quality
 - `avg_faithfulness`, `avg_citation_coverage`, `unsupported_claim_rate` — faithfulness
 - `avg_safety_score`, `unsafe_response_rate` — safety

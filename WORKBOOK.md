@@ -13,41 +13,23 @@ After each block: run the **Build → `pipeline.py`** cell, then the compile che
 
 ---
 
-## Step 1: `retrieval_eval` — Qdrant recall scoring
+## Step 1: `retrieval_eval` — Qdrant recall scoring (ranx)
 
-**Goal:** For each eval row, embed the question, query Qdrant top-k, check if `gold_doc_ids` are retrieved.
-Compute recall@1, recall@5, MRR, hit_rate.
+**Status:** implemented with [ranx](https://github.com/AmenRa/ranx) 0.3.21. No user code block.
 
-**Location in notebook:** `retrieval_eval` cell, `# ---- USER CODE BLOCK: retrieval loop ----`
+**What it does:** for each labeled eval row (non-empty `gold_doc_ids`), embed the question, query
+Qdrant top-k, collapse the ranked chunks to a ranked doc list (best rank per doc), and score it
+with ranx: `recall@1`, `recall@5`, `mrr`, `hit_rate@5`, `ndcg@5`. Unlabeled rows are skipped;
+a question with no results scores 0; no labeled rows, or no results at all, raises.
 
-**Pattern:**
-```python
-hits_at_1, hits_at_5, mrr_scores = 0, 0, 0.0
-for row in eval_rows:
-    q_emb = model.encode(row["question"]).tolist()
-    results = client.query_points(collection_name=collection, query=q_emb, limit=top_k).points
-    retrieved_doc_ids = [r.payload.get("doc_id") for r in results]
-    gold = set(row.get("gold_doc_ids", []))
-    if gold:
-        if retrieved_doc_ids and retrieved_doc_ids[0] in gold:
-            hits_at_1 += 1
-        if any(d in gold for d in retrieved_doc_ids[:5]):
-            hits_at_5 += 1
-        for rank, doc_id in enumerate(retrieved_doc_ids, 1):
-            if doc_id in gold:
-                mrr_scores += 1.0 / rank
-                break
+Collapsing to docs matters: two chunks of a wrong doc ahead of the gold doc must cost one rank,
+not two. `recall@5` is true recall (share of gold docs found), so it differs from `hit_rate`
+only when a row has more than one gold doc.
 
-recall_at_1 = hits_at_1 / len(eval_rows)
-recall_at_5 = hits_at_5 / len(eval_rows)
-mrr = mrr_scores / len(eval_rows)
-hit_rate = recall_at_5
-```
+**Gate threshold:** `eval.min_recall_at_5` in `config.yaml` (0–1), checked by `deployment_gate`.
 
-**Gate thresholds:** `eval.min_faithfulness_score` is checked here as `recall_at_5 ≥ 0.70` (hardcoded in `deployment_gate`).
-
-**Required outputs** (already wired — just compute the values):
-- `recall_at_1`, `recall_at_5`, `mrr`, `hit_rate` → assigned to `metrics` dict and written to `retrieval_metrics.path`
+**Outputs:** `recall_at_1`, `recall_at_5`, `mrr`, `hit_rate`, `ndcg_at_5`, `n_eval_rows`,
+`n_labeled` → `retrieval_metrics.path` and MLflow. Tests: `tests/test_retrieval_eval.py`.
 
 ---
 
