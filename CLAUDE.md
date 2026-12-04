@@ -59,19 +59,11 @@ Aim for ≥ 20 rows for meaningful metrics. The `eval.sample_size` config key ca
 After creating a project, `ingest_documents` and `deployment_gate` are fully implemented.
 The four eval steps are stubs — fill them in this order:
 
-### 1. `retrieval_eval` — Qdrant recall scoring
+### 1. `retrieval_eval` — Qdrant recall scoring (ranx)
 
-Embed each eval question, search Qdrant, check if `gold_doc_ids` appear in top-k results.
-
-```python
-q_emb = embed_model.encode(row["question"]).tolist()
-results = client.query_points(collection_name=collection, query=q_emb, limit=top_k).points
-retrieved_doc_ids = [r.payload.get("doc_id") for r in results]
-gold = set(row.get("gold_doc_ids", []))
-hit = any(d in gold for d in retrieved_doc_ids)
-```
-
-Metrics to compute: `recall_at_1`, `recall_at_5`, `mrr`, `hit_rate`.
+Implemented: chunks are collapsed to docs (best rank per doc), then scored with ranx
+(`recall@1`, `recall@5`, `mrr`, `hit_rate@5`, `ndcg@5`). Gate threshold: `eval.min_recall_at_5`.
+Don't hand-roll IR metrics here; see WORKBOOK.md Step 1 and `tests/test_retrieval_eval.py`.
 
 ### 2. `generation_eval` — RAG chain + correctness scoring
 
@@ -99,6 +91,16 @@ resp = llm_client.chat.completions.create(
 Judge prompt should return JSON: `{"answer_correctness": 1-5, "fact_coverage": 0.0-1.0}`.
 
 **Always pass `timeout=60`** to every judge `chat.completions.create` call (generation_eval, faithfulness_eval, safety_eval). The judge runs on Ollama which shares unified memory with vLLM — without a timeout, a slow response hangs the entire component indefinitely.
+
+**Never substitute a default score for a failed judge call.** No `score = 3.0` before the
+`try`, no `.get("score", 5)`, no regex fallback that picks a number out of a bad reply. Call the
+judge through `call_judge()` / `score_in_range()` (defined in each eval component): they raise
+`JudgeError` on a truncated reply (`finish_reason=length`), an empty reply, invalid JSON, a
+missing key, or an out-of-range score. Record the error on the row (`judge_error`), leave the
+score `None`, and let the metrics count it (`n_judge_errors`). `deployment_gate` fails with
+`ERROR` when any row could not be generated or judged. A default score is how a truncating
+reasoning judge (`gpt-oss:20b`, hidden reasoning tokens exhausting `max_tokens`) once hid
+behind a flat 3.0 and looked like a real quality problem.
 
 ### 3. `faithfulness_eval` — Citation faithfulness judge
 
