@@ -19,6 +19,7 @@ llm:
 
 eval:
   sample_size: 50                    # number of eval_dataset.jsonl rows to evaluate
+  min_recall_at_5: 0.70              # gate threshold: doc-level recall@5 (ranx), 0–1
   min_faithfulness_score: 4.0        # gate threshold: avg faithfulness judge score (1–5)
   min_relevancy_score: 4.0           # gate threshold: avg answer correctness score (1–5)
   min_citation_coverage: 0.75        # gate threshold: fraction of answers with citations supported

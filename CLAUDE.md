@@ -59,19 +59,11 @@ Aim for ≥ 20 rows for meaningful metrics. The `eval.sample_size` config key ca
 After creating a project, `ingest_documents` and `deployment_gate` are fully implemented.
 The four eval steps are stubs — fill them in this order:
 
-### 1. `retrieval_eval` — Qdrant recall scoring
+### 1. `retrieval_eval` — Qdrant recall scoring (ranx)
 
-Embed each eval question, search Qdrant, check if `gold_doc_ids` appear in top-k results.
-
-```python
-q_emb = embed_model.encode(row["question"]).tolist()
-results = client.query_points(collection_name=collection, query=q_emb, limit=top_k).points
-retrieved_doc_ids = [r.payload.get("doc_id") for r in results]
-gold = set(row.get("gold_doc_ids", []))
-hit = any(d in gold for d in retrieved_doc_ids)
-```
-
-Metrics to compute: `recall_at_1`, `recall_at_5`, `mrr`, `hit_rate`.
+Implemented: chunks are collapsed to docs (best rank per doc), then scored with ranx
+(`recall@1`, `recall@5`, `mrr`, `hit_rate@5`, `ndcg@5`). Gate threshold: `eval.min_recall_at_5`.
+Don't hand-roll IR metrics here; see WORKBOOK.md Step 1 and `tests/test_retrieval_eval.py`.
 
 ### 2. `generation_eval` — RAG chain + correctness scoring
 
