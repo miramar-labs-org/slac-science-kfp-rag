@@ -24,17 +24,18 @@ _PROJECT_ROOT = pathlib.Path(os.path.dirname(os.path.dirname(os.path.abspath(__f
 
 
 def _copy_inputs_to_pvc(project_name: str, run_name: str):
-    """Copy docs_src/ and eval_dataset.jsonl to the PVC input directory before submitting."""
+    """Copy docs_src/, eval_dataset.jsonl and judge_canaries.jsonl to the PVC input directory."""
     dest = _PVC_HOST_ROOT / "rag-input" / project_name
     dest.mkdir(parents=True, exist_ok=True)
 
-    # Copy eval dataset
-    eval_src = _PROJECT_ROOT / "eval_dataset.jsonl"
-    if eval_src.exists():
-        shutil.copy2(eval_src, dest / "eval_dataset.jsonl")
-        print(f"Copied eval_dataset.jsonl → {dest}/eval_dataset.jsonl")
-    else:
-        print("WARNING: eval_dataset.jsonl not found — retrieval_eval will fail", file=sys.stderr)
+    # Copy eval inputs: questions, and the planted bad answers that check the judges
+    for name, used_by in (("eval_dataset.jsonl", "retrieval_eval"), ("judge_canaries.jsonl", "generation_eval")):
+        src = _PROJECT_ROOT / name
+        if src.exists():
+            shutil.copy2(src, dest / name)
+            print(f"Copied {name} → {dest}/{name}")
+        else:
+            print(f"WARNING: {name} not found — {used_by} will fail", file=sys.stderr)
 
     # Copy documents
     docs_src = _PROJECT_ROOT / "docs_src"
