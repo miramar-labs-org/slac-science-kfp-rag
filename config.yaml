@@ -15,7 +15,7 @@ llm:
   base_url: "http://192.168.1.200:11434/v1"  # Ollama on DGX host
   model: "gpt-oss:20b"                        # served model alias (must match what the endpoint serves)
   top_k: 5                                    # number of retrieved chunks to include in RAG context
-  max_new_tokens: 512
+  max_new_tokens: 2048                       # gpt-oss:20b reasoning tokens count against this; 512 left one answer empty (run-010)
 
 eval:
   sample_size: 50                    # number of eval_dataset.jsonl rows to evaluate
