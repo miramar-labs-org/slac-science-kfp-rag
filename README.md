@@ -104,6 +104,7 @@ Key metrics logged per run:
 - `avg_answer_correctness`, `avg_fact_coverage` — generation quality
 - `avg_faithfulness`, `avg_citation_coverage`, `unsupported_claim_rate` — faithfulness
 - `avg_safety_score`, `unsafe_response_rate` — safety
+- `std_faithfulness`, `std_factual_correctness`, `std_context_recall`, `std_context_precision`, `std_n_judge_errors` — RAGAS 0.4.4, shadow (not gated yet)
 - `gate_pass` — 1 if gate passed, 0 if failed
 
 ---

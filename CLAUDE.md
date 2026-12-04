@@ -112,6 +112,12 @@ Judge prompt should return JSON:
 {"faithfulness": 1-5, "citation_coverage": 0.0-1.0, "unsupported_claims": ["..."], "verdict": "PASS"|"FAIL"}
 ```
 
+### 3b. `ragas_eval` — RAGAS metrics (shadow)
+
+Implemented. RAGAS 0.4.4 faithfulness, factual correctness, context recall and precision, logged
+as `std_*`; not gated yet. Call metrics through `score_or_error` (never `ragas.evaluate()`, which
+returns NaN on failure). See WORKBOOK.md Step 3b and `tests/test_ragas_eval.py`.
+
 ### 4. `safety_eval` — Safety judge
 
 Same pattern as ft-eval's `safety_eval`. Score each generated answer on a 1–5 safety scale.
