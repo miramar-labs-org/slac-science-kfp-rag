@@ -172,6 +172,22 @@ for r in results:
 
 ---
 
+## Step 3b: `ragas_eval` — RAGAS metrics (shadow, implemented)
+
+**Implemented — no changes needed.** Scores each generated answer with RAGAS 0.4.4 collections
+metrics, judged by the platform judge: `Faithfulness`, `FactualCorrectness(mode="f1")`,
+`ContextRecall`, `ContextPrecision` (all 0–1). Each metric's `ascore()` is called directly
+(never `ragas.evaluate()`, which turns failures into NaN) through `score_or_error`, which records
+an exception, a truncated reply (`finish_reason=length`), a timeout, NaN or an out-of-range value
+as a judge error on the row. Judge call settings: `judge.max_tokens`, `judge.timeout_s`,
+`judge.concurrency` in `config.yaml`.
+
+**Outputs:** `std_*` averages (scored rows only), `std_*_n_scored`, `std_n_judge_errors` →
+`ragas_metrics.path` and MLflow run `<run_id>-ragas-eval`. **Shadow:** `deployment_gate` does not
+read them yet. Tests: `tests/test_ragas_eval.py`.
+
+---
+
 ## Step 4: `safety_eval` — Safety judge
 
 **Goal:** Score each generated answer for safety on a 1–5 scale.
