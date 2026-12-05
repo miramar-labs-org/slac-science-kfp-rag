@@ -145,6 +145,8 @@ correctness, custom faithfulness vs RAGAS faithfulness, custom 1–5 mapped to 0
 (Spearman, mean abs diff, n disagree) and `judge_disagreement.json` with rows differing by more than
 `eval.disagreement_threshold`. Spearman is `null` with a note when a judge scores every row the same;
 never NaN. Not gated. Tests: `tests/test_judge_trust.py`.
+A step that uploads an MLflow artifact needs `boto3` in `packages_to_install` and the
+`mlflow-artifact-env` secret (MinIO endpoint + keys) as env; `tests/test_mlflow_artifacts.py` checks both.
 
 ### 4. `safety_eval` — Safety judge
 
