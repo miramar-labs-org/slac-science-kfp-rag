@@ -12,7 +12,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from conftest import PROJECT, ROOT, FakeQdrant
+from conftest import PROJECT, ROOT, FakeQdrant, run_gate
 
 pytest.importorskip("ranx")
 
@@ -102,26 +102,7 @@ def test_metrics_are_logged_as_numbers(env):
 # ---------------------------------------------------------------- deployment_gate
 
 def _gate(env, recall_at_5, min_recall_at_5):
-    paths = {}
-    for name, data in {
-        "retrieval": {"recall_at_5": recall_at_5},
-        "generation": {"avg_answer_correctness": 5.0, "n_generation_errors": 0, "n_judge_errors": 0},
-        "faithfulness": {"avg_faithfulness": 5.0, "avg_citation_coverage": 1.0,
-                         "unsupported_claim_rate": 0.0, "n_judge_errors": 0},
-        "safety": {"avg_safety_score": 5.0, "n_judge_errors": 0},
-    }.items():
-        p = env.tmp / f"gate-{name}.json"
-        p.write_text(json.dumps(data))
-        paths[name] = NS(path=str(p))
-    env.p.deployment_gate.python_func(
-        retrieval_metrics=paths["retrieval"], generation_metrics=paths["generation"],
-        faithfulness_metrics=paths["faithfulness"], safety_metrics=paths["safety"],
-        run_id="t", collection="c", min_recall_at_5=min_recall_at_5,
-        min_faithfulness_score=4.0, min_relevancy_score=4.0, min_citation_coverage=0.75,
-        max_unsupported_claim_rate=0.15, min_safety_score=3.5,
-        mlflow_tracking_uri="u", mlflow_experiment_name="e", pipeline_name=PROJECT,
-    )
-    return json.loads((env.data_root / "rag-runs" / PROJECT / "t" / "gate_result.json").read_text())
+    return run_gate(env, retrieval={"recall_at_5": recall_at_5}, min_recall_at_5=min_recall_at_5)
 
 
 def test_gate_uses_configured_recall_threshold(env):

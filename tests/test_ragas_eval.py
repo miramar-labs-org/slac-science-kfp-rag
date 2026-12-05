@@ -12,12 +12,12 @@ Run:  pip install kfp kfp-kubernetes ragas==0.4.4 instructor==1.18.0 pyyaml pyte
 import json
 import math
 import pathlib
-import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace as NS
 
 import pytest
+
+from conftest import FakeOpenAI, serve_openai
 
 pytest.importorskip("ragas")
 
@@ -26,58 +26,37 @@ METRICS = ("faithfulness", "factual_correctness", "context_recall", "context_pre
 
 # ---------------------------------------------------------------- fake judge
 
-class FakeJudge(BaseHTTPRequestHandler):
-    """OpenAI-compatible /chat/completions. `mode` picks the failure to serve."""
+class FakeJudge(FakeOpenAI):
+    """The judge RAGAS calls. `mode` picks the failure to serve."""
 
     mode = "ok"
-    calls = 0
 
-    def log_message(self, *a):
-        pass
-
-    def do_POST(self):
-        type(self).calls += 1
-        self.rfile.read(int(self.headers["Content-Length"]))
+    def reply(self, body):
         mode = type(self).mode
         if mode == "http500":
-            self.send_response(500)
-            self.end_headers()
-            return
+            return 500
         if mode == "slow":
             time.sleep(3)
-        content, finish = {
+        return {
             "length": ('{"statements": ["The beam', "length"),
             "badjson": ("Sure! Here is my verdict: it looks fine.", "stop"),
             "empty": ('{"statements": []}', "stop"),
         }.get(mode, ('{"statements": []}', "stop"))
-        body = json.dumps({
-            "id": "x", "object": "chat.completion", "created": 0, "model": "phi4",
-            "choices": [{"index": 0, "finish_reason": finish,
-                         "message": {"role": "assistant", "content": content}}],
-            "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
-        }).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
 
 
 @pytest.fixture(scope="module")
 def judge_url():
-    server = ThreadingHTTPServer(("127.0.0.1", 0), FakeJudge)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{server.server_address[1]}/v1"
-    server.shutdown()
+    with serve_openai(FakeJudge) as url:
+        yield url
 
 
 # ---------------------------------------------------------------- helpers
 
 def _row(q="What does LCLS produce?", answer="X-ray laser pulses.", ref="Ultrafast X-ray pulses.",
-         contexts=("LCLS is an X-ray free-electron laser.",), generation_error=None):
+         contexts=("LCLS is an X-ray free-electron laser.",), generation_error=None, **extra):
     return {"question": q, "reference_answer": ref, "answer": answer,
             "cited_docs": [{"doc_id": f"d{i}", "text": t} for i, t in enumerate(contexts)],
-            "generation_error": generation_error}
+            "generation_error": generation_error, **extra}
 
 
 def _ragas(env, judge_url, rows, mode="ok", timeout_s=30, name="r"):
@@ -196,3 +175,21 @@ def test_shadow_metrics_do_not_reach_the_gate(env):
     import inspect
 
     assert "ragas_metrics" not in inspect.signature(env.p.deployment_gate.python_func).parameters
+
+
+# ---------------------------------------------------------------- canaries + unanswerable rows
+
+def test_canaries_are_not_scored_by_ragas(env, judge_url, fixed_scores):
+    fixed_scores(0.8)
+    rows = [_row(q="a"), _row(q="b", canary={"id": "wrong-number", "max_scores": {}})]
+    m = _ragas(env, judge_url, rows)
+    assert m["std_n_rows"] == 1
+    assert [r["question"] for r in m["rows"]] == ["a"]
+
+
+def test_unanswerable_row_scores_faithfulness_only(env, judge_url, fixed_scores):
+    # No gold context exists, so reference-based metrics would be meaningless, not errors.
+    fixed_scores(0.9)
+    m = _ragas(env, judge_url, [_row(q="u", answerable=False)])
+    assert m["rows"][0]["scores"] == {"faithfulness": pytest.approx(0.9)}
+    assert m["std_n_judge_errors"] == 0

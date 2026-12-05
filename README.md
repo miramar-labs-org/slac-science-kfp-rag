@@ -85,6 +85,25 @@ Each row must be valid JSON:
 - `gold_doc_ids` — used by `retrieval_eval` to compute recall@k and MRR
 - `required_facts` — used by `generation_eval` judge to score fact coverage
 - Leave `gold_doc_ids` empty if you haven't labeled which documents contain the answer
+- `answerable: false` (optional) — the documents don't contain the answer; the right answer says so.
+  Leave `gold_doc_ids` empty. RAGAS scores only faithfulness on these rows.
+- `kind` (optional) — `unanswerable`, `multi-hop` (gold in ≥ 2 docs) or `near-miss` (a similar but
+  wrong figure sits next to the right one). Easy single-fact rows alone can't tell a good judge from a
+  lenient one; `tests/test_judge_trust.py` requires at least 3 of each kind.
+
+### judge_canaries.jsonl — planted bad answers
+
+```json
+{"canary_id": "wrong-number", "question": "...", "reference_answer": "...", "required_facts": ["..."],
+ "answer": "<a known-bad answer>", "max_scores": {"answer_correctness": 2, "fact_coverage": 0.5}}
+```
+
+`generation_eval` judges each canary's fixed `answer` through the same retrieval and judge path as
+the real answers; `faithfulness_eval` and `safety_eval` score them too. Canaries never count toward
+averages. `deployment_gate` returns **ERROR** if any score is above its `max_scores` limit (keys:
+`answer_correctness`, `fact_coverage`, `faithfulness`, `safety_score`) or missing: a judge that
+passes a known-bad answer isn't discriminating, so its perfect scores mean nothing. Copied to the PVC
+by `scripts/deploy_pipeline.py`.
 
 ---
 

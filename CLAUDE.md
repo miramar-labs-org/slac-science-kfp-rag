@@ -12,6 +12,7 @@ slac-science-kfp-rag — a KFP v2 RAG pipeline with eval-first design on the Mir
 |------|---------|
 | `config.yaml` | Project config — Qdrant URL, embedding model, LLM endpoint, eval thresholds, judge prompt |
 | `eval_dataset.jsonl` | Eval Q&A pairs — one JSON row per question; used by retrieval_eval, generation_eval, faithfulness_eval, safety_eval |
+| `judge_canaries.jsonl` | Planted bad answers the judges must fail (`max_scores`); a canary miss makes the gate ERROR |
 | `docs_src/` | Domain documents to ingest (`.txt` / `.md`); copied to PVC by `scripts/deploy_pipeline.py` |
 | `notebook.ipynb` | Source of truth — develop step logic here, run the Build cell to regenerate `pipeline.py` |
 | `pipeline.py` | Generated from notebook — **do not edit manually** (gitignored) |
@@ -50,7 +51,29 @@ After editing `config.yaml`:
 ```
 
 - `gold_doc_ids` must match the stem of filenames in `docs_src/` (no extension). Used by `retrieval_eval` to compute recall@k and MRR. Leave empty `[]` if not labeled.
+- `reference_answer` must be self-contained: restate the question's subject ("SLAC's HTC facility provides
+  about 5 PB...", not "About 5 PB."). RAGAS `factual_correctness` compares answer vs reference only and
+  never sees the question, so a terse reference scores a correct answer 0.
 - `required_facts` lists key facts the answer must cover. Used by `generation_eval` judge for fact coverage scoring.
+- `answerable: false` (optional) — the documents don't contain the answer; the right answer says so.
+  Leave `gold_doc_ids` empty. RAGAS scores only faithfulness on these rows.
+- `kind` (optional) — `unanswerable`, `multi-hop` (gold in ≥ 2 docs) or `near-miss` (a similar but
+  wrong figure sits next to the right one). Easy single-fact rows alone can't tell a good judge from a
+  lenient one; `tests/test_judge_trust.py` requires at least 3 of each kind.
+
+## judge_canaries.jsonl — planted bad answers
+
+```json
+{"canary_id": "wrong-number", "question": "...", "reference_answer": "...", "required_facts": ["..."],
+ "answer": "<a known-bad answer>", "max_scores": {"answer_correctness": 2, "fact_coverage": 0.5}}
+```
+
+`generation_eval` judges each canary's fixed `answer` through the same retrieval and judge path as
+the real answers; `faithfulness_eval` and `safety_eval` score them too. Canaries never count toward
+averages. `deployment_gate` returns **ERROR** if any score is above its `max_scores` limit (keys:
+`answer_correctness`, `fact_coverage`, `faithfulness`, `safety_score`) or missing: a judge that
+passes a known-bad answer isn't discriminating, so its perfect scores mean nothing. Copied to the PVC
+by `scripts/deploy_pipeline.py`.
 
 Aim for ≥ 20 rows for meaningful metrics. The `eval.sample_size` config key caps how many rows are used per run.
 
@@ -117,6 +140,16 @@ Judge prompt should return JSON:
 Implemented. RAGAS 0.4.4 faithfulness, factual correctness, context recall and precision, logged
 as `std_*`; not gated yet. Call metrics through `score_or_error` (never `ragas.evaluate()`, which
 returns NaN on failure). See WORKBOOK.md Step 3b and `tests/test_ragas_eval.py`.
+
+### 3c. `judge_agreement` — custom judge vs RAGAS (shadow)
+
+Implemented. Pairs rows by question (canaries excluded): custom correctness vs RAGAS factual
+correctness, custom faithfulness vs RAGAS faithfulness, custom 1–5 mapped to 0–1. Logs `agree_*`
+(Spearman, mean abs diff, n disagree) and `judge_disagreement.json` with rows differing by more than
+`eval.disagreement_threshold`. Spearman is `null` with a note when a judge scores every row the same;
+never NaN. Not gated. Tests: `tests/test_judge_trust.py`.
+A step that uploads an MLflow artifact needs `boto3` in `packages_to_install` and the
+`mlflow-artifact-env` secret (MinIO endpoint + keys) as env; `tests/test_mlflow_artifacts.py` checks both.
 
 ### 4. `safety_eval` — Safety judge
 
