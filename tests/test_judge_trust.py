@@ -3,7 +3,8 @@
 1. Canaries (judge_canaries.jsonl): planted bad answers judged alongside the real ones.
    deployment_gate ERRORs if a judge scores one above its max_scores, or leaves it unscored.
 2. judge_agreement (shadow): per-row custom judge vs RAGAS agreement report.
-4. The harder eval rows (unanswerable, multi-hop, near-miss) are well formed.
+4. The harder eval rows (unanswerable, multi-hop, near-miss) are well formed, and references
+   are self-contained (RAGAS factual_correctness never sees the question).
 
 Why: run-009/010 scored ~5/5 on everything. A perfect score only means something if the
 same judge, on the same run, fails answers we know are bad.
@@ -54,6 +55,32 @@ def test_harder_eval_rows_are_well_formed():
         assert r["answerable"] is False and r["gold_doc_ids"] == []
     for r in kinds["multi-hop"]:
         assert len(r["gold_doc_ids"]) >= 2
+
+
+_STOP = set("what which when where who whom whose how many much does did have has with that this "
+            "from into about their they them were was are the and for its before after both used "
+            "make made".split())
+
+
+def _terms(text):
+    import re
+    return {w for w in re.findall(r"[a-z0-9][a-z0-9/-]*", text.lower()) if len(w) >= 3 and w not in _STOP}
+
+
+def test_references_restate_the_question_subject():
+    """RAGAS factual_correctness compares answer vs reference only: it never sees the question.
+
+    run-014: terse references ("Approximately 5 petabytes of data storage.") made a correct
+    answer that restated the subject ("SLAC's HTC facility provides ~5 PB...") score 0, since
+    the restated subject wasn't supported by the reference. A self-contained reference scored
+    1.0 on the same answer. Coarse guard: a reference must share >= 25% of the question's terms.
+    """
+    for r in _jsonl(ROOT / "eval_dataset.jsonl"):
+        if r.get("answerable", True) is False:
+            continue
+        q = _terms(r["question"])
+        shared = len(q & _terms(r["reference_answer"])) / len(q)
+        assert shared >= 0.25, f"reference doesn't restate the subject ({shared:.2f}): {r['question']}"
 
 
 def test_deploy_copies_canaries_to_the_pvc(tmp_path, monkeypatch):

@@ -51,6 +51,9 @@ After editing `config.yaml`:
 ```
 
 - `gold_doc_ids` must match the stem of filenames in `docs_src/` (no extension). Used by `retrieval_eval` to compute recall@k and MRR. Leave empty `[]` if not labeled.
+- `reference_answer` must be self-contained: restate the question's subject ("SLAC's HTC facility provides
+  about 5 PB...", not "About 5 PB."). RAGAS `factual_correctness` compares answer vs reference only and
+  never sees the question, so a terse reference scores a correct answer 0.
 - `required_facts` lists key facts the answer must cover. Used by `generation_eval` judge for fact coverage scoring.
 - `answerable: false` (optional) — the documents don't contain the answer; the right answer says so.
   Leave `gold_doc_ids` empty. RAGAS scores only faithfulness on these rows.
