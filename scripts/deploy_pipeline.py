@@ -10,6 +10,7 @@ Env vars (override CLI):
   RUN_NAME   - display name for the run (default: pipeline-run)
 """
 import argparse
+import hashlib
 import importlib.util
 import os
 import pathlib
@@ -23,13 +24,32 @@ _PVC_HOST_ROOT = pathlib.Path(os.path.expanduser("~/shared/huggingface-kfp"))
 _PROJECT_ROOT = pathlib.Path(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+# Eval inputs: questions, and the planted bad answers that check the judges.
+_EVAL_INPUTS = (("eval_dataset.jsonl", "retrieval_eval"), ("judge_canaries.jsonl", "generation_eval"))
+
+
+def _doc_files(root: pathlib.Path):
+    return sorted(f for f in (root / "docs_src").rglob("*") if f.is_file() and not f.name.startswith("."))
+
+
+def input_hash(root: pathlib.Path = _PROJECT_ROOT) -> str:
+    """Hash of every file copied to the PVC (path + content).
+
+    KFP's cache key covers step inputs, not PVC files. Passing this to the steps
+    that read them makes changed data a cache miss, even under a reused run name.
+    """
+    h = hashlib.sha256()
+    for f in [root / name for name, _ in _EVAL_INPUTS if (root / name).exists()] + _doc_files(root):
+        h.update(f"{f.relative_to(root)}\0{hashlib.sha256(f.read_bytes()).hexdigest()}\n".encode())
+    return h.hexdigest()
+
+
 def _copy_inputs_to_pvc(project_name: str, run_name: str):
     """Copy docs_src/, eval_dataset.jsonl and judge_canaries.jsonl to the PVC input directory."""
     dest = _PVC_HOST_ROOT / "rag-input" / project_name
     dest.mkdir(parents=True, exist_ok=True)
 
-    # Copy eval inputs: questions, and the planted bad answers that check the judges
-    for name, used_by in (("eval_dataset.jsonl", "retrieval_eval"), ("judge_canaries.jsonl", "generation_eval")):
+    for name, used_by in _EVAL_INPUTS:
         src = _PROJECT_ROOT / name
         if src.exists():
             shutil.copy2(src, dest / name)
@@ -40,14 +60,12 @@ def _copy_inputs_to_pvc(project_name: str, run_name: str):
     # Copy documents
     docs_src = _PROJECT_ROOT / "docs_src"
     docs_dest = dest / "docs"
-    if docs_src.exists() and any(docs_src.iterdir()):
-        docs_dest.mkdir(parents=True, exist_ok=True)
-        for f in docs_src.rglob("*"):
-            if f.is_file() and not f.name.startswith("."):
-                rel = f.relative_to(docs_src)
-                target = docs_dest / rel
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(f, target)
+    docs = _doc_files(_PROJECT_ROOT)
+    if docs:
+        for f in docs:
+            target = docs_dest / f.relative_to(docs_src)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, target)
         n_docs = sum(1 for _ in docs_dest.rglob("*") if _.is_file())
         print(f"Copied {n_docs} file(s) from docs_src/ → {docs_dest}/")
     else:
@@ -149,7 +167,11 @@ def main():
 
     run_response = client.create_run_from_pipeline_package(
         pipeline_file=pipeline_yaml,
-        arguments={"run_id": run_name, "mlflow_experiment_name": pipeline_name},
+        arguments={
+            "run_id": run_name,
+            "mlflow_experiment_name": pipeline_name,
+            "input_hash": input_hash(),
+        },
         run_name=run_name,
         experiment_name=pipeline_name,
     )

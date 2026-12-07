@@ -136,7 +136,7 @@ def _generation(env, url, rows, canaries, judge_fails=False, name="g"):
         run_id="t", qdrant_url="q", collection="c", embedding_model="e", top_k=5,
         llm_base_url=url, llm_model="gen", max_new_tokens=64, eval_sample_size=50,
         judge_model="phi4", judge_base_url=url, mlflow_tracking_uri="u", mlflow_experiment_name="e",
-        generation_results=res, generation_metrics=met, project_name=PROJECT,
+        generation_results=res, generation_metrics=met, input_hash="h", project_name=PROJECT,
     )
     return _jsonl(res.path), json.loads(pathlib.Path(met.path).read_text())
 
