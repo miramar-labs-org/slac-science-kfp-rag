@@ -36,7 +36,8 @@ serving project on the platform.
 ## 2. Quick start
 
 1. Edit `config.yaml` — set `qdrant.collection`, `llm.base_url`, `llm.model`, and eval thresholds
-2. Add domain documents to `docs_src/` (`.txt` or `.md` files)
+2. Add domain documents to `docs_src/` (`.txt` or `.md` files), or public web pages with
+   `python3 scripts/corpus.py --add urls.txt` (only URLs and hashes are committed, not the page text)
 3. Edit `eval_dataset.jsonl` — replace the 3 stub rows with real Q&A pairs
 4. Open `notebook.ipynb` and implement the 4 `USER CODE BLOCK` sections (see `WORKBOOK.md`)
 5. Run the **Build → `pipeline.py`** cell
