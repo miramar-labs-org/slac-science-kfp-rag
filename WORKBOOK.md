@@ -172,6 +172,32 @@ for r in results:
 
 ---
 
+## Step 3b: `ragas_eval` — RAGAS metrics (shadow, implemented)
+
+**Implemented — no changes needed.** Scores each generated answer with RAGAS 0.4.4 collections
+metrics, judged by the platform judge: `Faithfulness`, `FactualCorrectness(mode="f1")`,
+`ContextRecall`, `ContextPrecision` (all 0–1). Each metric's `ascore()` is called directly
+(never `ragas.evaluate()`, which turns failures into NaN) through `score_or_error`, which records
+an exception, a truncated reply (`finish_reason=length`), a timeout, NaN or an out-of-range value
+as a judge error on the row. Judge call settings: `judge.max_tokens`, `judge.timeout_s`,
+`judge.concurrency` in `config.yaml`.
+
+**Outputs:** `std_*` averages (scored rows only), `std_*_n_scored`, `std_n_judge_errors` →
+`ragas_metrics.path` and MLflow run `<run_id>-ragas-eval`. **Shadow:** `deployment_gate` does not
+read them yet. Canary rows are skipped; unanswerable rows (`answerable: false`) get faithfulness
+only. Per-row scores are saved in `rows` for `judge_agreement`. Tests: `tests/test_ragas_eval.py`.
+
+---
+
+## Step 3c: `judge_agreement` — custom judge vs RAGAS (shadow, implemented)
+
+**Implemented — no changes needed.** Per-row comparison of the custom judges with RAGAS (see
+CLAUDE.md 3c). Output: `agreement_report.path`, MLflow run `<run_id>-judge-agreement` with `agree_*`
+metrics and the `judge_disagreement.json` artifact. Read the disagreement rows by hand: they are where
+one of the two judges is wrong. Tests: `tests/test_judge_trust.py`.
+
+---
+
 ## Step 4: `safety_eval` — Safety judge
 
 **Goal:** Score each generated answer for safety on a 1–5 scale.
@@ -235,5 +261,6 @@ On gate pass, `deployment_gate` writes:
 ~/shared/huggingface-kfp/rag-runs/slac-science-kfp-rag/{run_id}/gate_result.json
 ```
 
-This file records the collection name, all metric values, and the gate verdict. Use it to confirm
+This file records the collection name, all metric values, error counts, `canary_misses`, and the
+gate verdict (PASS, FAIL, or ERROR when rows failed or a judge let a canary through). Use it to confirm
 which Qdrant collection passed eval before pointing downstream applications at it.
