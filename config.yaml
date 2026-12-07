@@ -29,7 +29,7 @@ eval:
 
 judge:
   model: "phi4"                             # platform judge (AGX_DEFAULT_MODEL)
-  base_url: "http://192.168.1.202:11434/v1" # AGX Orin (AGX_HOST_IP) — the judge always runs here
+  base_url: "http://192.168.1.200:11434/v1" # TEMP verify-only: DGX judge while AGX power is unstable
   max_tokens: 2048                          # per judge call (ragas_eval); a truncated reply is a judge error
   timeout_s: 120                            # per judge call (ragas_eval); a timeout is a judge error
   concurrency: 2                            # judge calls in flight at once (ragas_eval)
