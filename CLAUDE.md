@@ -14,6 +14,8 @@ slac-science-kfp-rag — a KFP v2 RAG pipeline with eval-first design on the Mir
 | `eval_dataset.jsonl` | Eval Q&A pairs — one JSON row per question; used by retrieval_eval, generation_eval, faithfulness_eval, safety_eval |
 | `judge_canaries.jsonl` | Planted bad answers the judges must fail (`max_scores`); a canary miss makes the gate ERROR |
 | `docs_src/` | Domain documents to ingest (`.txt` / `.md`); copied to PVC by `scripts/deploy_pipeline.py` |
+| `corpus/manifest.jsonl` | Public SLAC web pages ingested next to `docs_src/`: URL + hash of the extracted text. **The text is SLAC's: never commit it** — it stays on the DGX in `~/shared/slac-science-corpus` |
+| `scripts/corpus.py` | Restore/check the corpus text against the manifest; `--add urls.txt` adds pages. Deploy fails if a page is missing or altered |
 | `notebook.ipynb` | Source of truth — develop step logic here, run the Build cell to regenerate `pipeline.py` |
 | `pipeline.py` | Generated from notebook — **do not edit manually** (gitignored) |
 | `WORKBOOK.md` | Implementation checklist — every `USER CODE BLOCK` to fill in, with order and code examples |
@@ -50,7 +52,7 @@ After editing `config.yaml`:
 {"question": "What is ...?", "reference_answer": "...", "gold_doc_ids": ["doc-stem"], "required_facts": ["fact 1"]}
 ```
 
-- `gold_doc_ids` must match the stem of filenames in `docs_src/` (no extension). Used by `retrieval_eval` to compute recall@k and MRR. Leave empty `[]` if not labeled.
+- `gold_doc_ids` must match the stem of filenames in `docs_src/` (no extension) or a `doc_id` in `corpus/manifest.jsonl`. Used by `retrieval_eval` to compute recall@k and MRR. Leave empty `[]` if not labeled.
 - `reference_answer` must be self-contained: restate the question's subject ("SLAC's HTC facility provides
   about 5 PB...", not "About 5 PB."). RAGAS `factual_correctness` compares answer vs reference only and
   never sees the question, so a terse reference scores a correct answer 0.

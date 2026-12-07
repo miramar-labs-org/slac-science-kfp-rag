@@ -19,6 +19,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from scripts.corpus import CORPUS_DIR, corpus_files, manifest_path  # noqa: E402
+
 # Host-side PVC root — matches the k3s hostPath for hf-model-cache PVC.
 _PVC_HOST_ROOT = pathlib.Path(os.path.expanduser("~/shared/huggingface-kfp"))
 _PROJECT_ROOT = pathlib.Path(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -35,17 +37,40 @@ def _doc_files(root: pathlib.Path):
 def input_hash(root: pathlib.Path = _PROJECT_ROOT) -> str:
     """Hash of every file copied to the PVC (path + content).
 
+    The corpus counts through its manifest: the copy fails unless the text matches it.
+
     KFP's cache key covers step inputs, not PVC files. Passing this to the steps
     that read them makes changed data a cache miss, even under a reused run name.
     """
     h = hashlib.sha256()
-    for f in [root / name for name, _ in _EVAL_INPUTS if (root / name).exists()] + _doc_files(root):
+    inputs = [root / name for name, _ in _EVAL_INPUTS] + [manifest_path(root)]
+    for f in [f for f in inputs if f.exists()] + _doc_files(root):
         h.update(f"{f.relative_to(root)}\0{hashlib.sha256(f.read_bytes()).hexdigest()}\n".encode())
     return h.hexdigest()
 
 
+def _sync_docs(docs_dest: pathlib.Path, root: pathlib.Path = _PROJECT_ROOT, corpus_dir: pathlib.Path = CORPUS_DIR):
+    """Make docs_dest hold exactly docs_src/ plus the corpus pages (under corpus/)."""
+    docs_src = root / "docs_src"
+    sources = {docs_dest / f.relative_to(docs_src): f for f in _doc_files(root)}
+    n_own = len(sources)
+    sources.update({docs_dest / "corpus" / f.name: f for f in corpus_files(root, corpus_dir)})
+    if not sources:
+        print("WARNING: docs_src/ is empty — ingest_documents will fail", file=sys.stderr)
+        return
+    for target, f in sources.items():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(f, target)
+    # ingest reads everything in this directory, so a doc dropped from the repo must go too.
+    stale = [f for f in docs_dest.rglob("*") if f.is_file() and f not in sources]
+    for f in stale:
+        f.unlink()
+    print(f"Copied {n_own} docs_src file(s) and {len(sources) - n_own} corpus page(s) → {docs_dest}/ "
+          f"({len(stale)} stale removed)")
+
+
 def _copy_inputs_to_pvc(project_name: str, run_name: str):
-    """Copy docs_src/, eval_dataset.jsonl and judge_canaries.jsonl to the PVC input directory."""
+    """Copy docs_src/, the corpus, eval_dataset.jsonl and judge_canaries.jsonl to the PVC input directory."""
     dest = _PVC_HOST_ROOT / "rag-input" / project_name
     dest.mkdir(parents=True, exist_ok=True)
 
@@ -57,20 +82,7 @@ def _copy_inputs_to_pvc(project_name: str, run_name: str):
         else:
             print(f"WARNING: {name} not found — {used_by} will fail", file=sys.stderr)
 
-    # Copy documents
-    docs_src = _PROJECT_ROOT / "docs_src"
-    docs_dest = dest / "docs"
-    docs = _doc_files(_PROJECT_ROOT)
-    if docs:
-        for f in docs:
-            target = docs_dest / f.relative_to(docs_src)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(f, target)
-        n_docs = sum(1 for _ in docs_dest.rglob("*") if _.is_file())
-        print(f"Copied {n_docs} file(s) from docs_src/ → {docs_dest}/")
-    else:
-        print("WARNING: docs_src/ is empty — ingest_documents will fail", file=sys.stderr)
-
+    _sync_docs(dest / "docs")
     print(f"PVC input dir: {dest}")
 
 
