@@ -177,6 +177,7 @@ to emit traces to LangSmith.
 - All components are CPU-only — do NOT call `.set_accelerator_type("nvidia.com/gpu")`
 - Secret env vars (`OPENAI_API_KEY`, `HF_TOKEN`, `LANGCHAIN_API_KEY`) are injected from the `mlabs-api-keys` K8s secret via `k8s_ext.use_secret_as_env` in the pipeline cell
 - PVC `hf-model-cache` is mounted at `/root/.cache/huggingface`; RAG inputs live at `/root/.cache/huggingface/rag-input/slac-science-kfp-rag/`
+- KFP's cache key ignores PVC files. Any step that reads `rag-input/` must take `input_hash` (computed by `scripts/deploy_pipeline.py`), or a rerun under the same run name reuses results from old data
 
 ## Compile check
 

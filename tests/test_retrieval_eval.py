@@ -27,7 +27,7 @@ def _retrieval(env, name, rows, results, top_k=5):
     env.p.retrieval_eval.python_func(
         run_id="t", qdrant_url="q", collection="c", embedding_model="m", top_k=top_k,
         eval_sample_size=100, mlflow_tracking_uri="u", mlflow_experiment_name="e",
-        retrieval_metrics=out, project_name=PROJECT,
+        retrieval_metrics=out, input_hash="h", project_name=PROJECT,
     )
     return json.loads(pathlib.Path(out.path).read_text())
 
